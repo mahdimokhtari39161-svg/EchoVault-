@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,11 +30,31 @@ import java.io.File
 class MainActivity : ComponentActivity() {
     private var player: MediaPlayer? = null
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { refresh() }
+    private val importCallRecording = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                val dir = File(getExternalFilesDir(null), "Recordings").apply { mkdirs() }
+                val mime = contentResolver.getType(uri).orEmpty()
+                val ext = when {
+                    mime.contains("mpeg") || mime.contains("mp3") -> "mp3"
+                    mime.contains("wav") -> "wav"
+                    mime.contains("3gpp") || mime.contains("amr") -> "3gp"
+                    else -> "m4a"
+                }
+                val out = File(dir, "Call_" + System.currentTimeMillis() + "." + ext)
+                contentResolver.openInputStream(uri)?.use { input -> out.outputStream().use { output -> input.copyTo(output) } }
+            }
+            refresh()
+        }
+    }
+
     private fun refresh() { setContent { EchoVaultScreen() } }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         refresh()
     }
+
     private fun startRecording() {
         val needed = mutableListOf(Manifest.permission.RECORD_AUDIO)
         if (android.os.Build.VERSION.SDK_INT >= 33) needed.add(Manifest.permission.POST_NOTIFICATIONS)
@@ -42,6 +63,7 @@ class MainActivity : ComponentActivity() {
         }
         ContextCompat.startForegroundService(this, Intent(this, RecordingService::class.java).setAction(RecordingService.ACTION_START))
     }
+
     @Composable private fun EchoVaultScreen() {
         var recording by remember { mutableStateOf(RecordingService.isRecording) }
         var files by remember { mutableStateOf(recordings()) }
@@ -51,7 +73,7 @@ class MainActivity : ComponentActivity() {
                 Column(Modifier.fillMaxSize().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("EchoVault", style = MaterialTheme.typography.headlineLarge, color = ink)
                     Text("Your voice, safely saved", color = Color.Gray)
-                    Spacer(Modifier.height(32.dp))
+                    Spacer(Modifier.height(24.dp))
                     Surface(shape = RoundedCornerShape(28.dp), color = Color(0xFFEDE7FA), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(Icons.Default.Mic, null, tint = ink, modifier = Modifier.size(52.dp))
@@ -68,10 +90,32 @@ class MainActivity : ComponentActivity() {
                                 Spacer(Modifier.width(8.dp))
                                 Text(if (recording) "Stop recording" else "Start recording")
                             }
-                            Text("Android shows a notification while recording.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                            Text("Android displays a notification while recording.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
                         }
                     }
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(16.dp))
+                    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Call, contentDescription = null, tint = ink)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Phone call recordings", style = MaterialTheme.typography.titleMedium, color = ink)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "Android does not let ordinary apps directly capture both sides of cellular calls. If your Samsung Phone app offers call recording, enable it in Phone > ⋮ > Settings > Record calls. Availability depends on your region and software.",
+                                style = MaterialTheme.typography.bodySmall, color = Color.DarkGray
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedButton(onClick = { importCallRecording.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Default.Call, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Import a call recording")
+                            }
+                            Text("Imported files are copied into your EchoVault recordings list.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+                        }
+                    }
+                    Spacer(Modifier.height(20.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text("Your recordings", style = MaterialTheme.typography.titleLarge, color = ink)
                         Spacer(Modifier.weight(1f))
@@ -95,6 +139,11 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-    private fun recordings(): List<File> = getExternalFilesDir(null)?.resolve("Recordings")?.listFiles()?.filter { it.extension == "m4a" }?.sortedByDescending { it.lastModified() } ?: emptyList()
+
+    private fun recordings(): List<File> =
+        getExternalFilesDir(null)?.resolve("Recordings")?.listFiles()
+            ?.filter { it.extension in setOf("m4a", "mp3", "wav", "3gp") }
+            ?.sortedByDescending { it.lastModified() } ?: emptyList()
+
     override fun onDestroy() { player?.release(); super.onDestroy() }
 }
