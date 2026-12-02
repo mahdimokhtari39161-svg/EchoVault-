@@ -107,6 +107,25 @@ class MainActivity : ComponentActivity() {
                                 style = MaterialTheme.typography.bodySmall, color = Color.DarkGray
                             )
                             Spacer(Modifier.height(10.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    if (!recording) {
+                                        startRecording()
+                                        recording = true
+                                    }
+                                },
+                                enabled = !recording,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Default.Mic, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Record a call on speaker")
+                            }
+                            Text(
+                                "During a call, turn on Speaker first, tell the other person that recording is starting, then tap the button. This records nearby sound through the microphone; Android may silence or limit call audio, so the other person's voice is not guaranteed.",
+                                style = MaterialTheme.typography.bodySmall, color = Color.DarkGray
+                            )
+                            Spacer(Modifier.height(8.dp))
                             OutlinedButton(onClick = { importCallRecording.launch(arrayOf("audio/*")) }, modifier = Modifier.fillMaxWidth()) {
                                 Icon(Icons.Default.Call, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
